@@ -1,161 +1,277 @@
 # API Reference
 
-The G.U.I.D.E. Platform exposes a RESTful API for third-party integrations, custom dashboards, and enterprise clients.
+## Overview
 
-**Base URL:** `https://api.guide-platform.ai/v1`
+The G.U.I.D.E. Platform exposes a RESTful API for integrating customer service and philanthropy AI capabilities into your applications. All endpoints require authentication via Bearer token unless otherwise noted.
 
-**Authentication:** All endpoints require a Bearer token in the `Authorization` header.
+**Base URL**: `https://api.guide-platform.io/v1`
 
+**Authentication**: `Authorization: Bearer <your_api_key>`
+
+**Content-Type**: `application/json`
+
+---
+
+## Authentication
+
+### Get API Token
 ```
-Authorization: Bearer <your_api_token>
+POST /auth/token
+```
+
+**Request Body**:
+```json
+{
+  "client_id": "your_client_id",
+  "client_secret": "your_client_secret",
+  "grant_type": "client_credentials"
+}
+```
+
+**Response**:
+```json
+{
+  "access_token": "eyJhbGciOiJSUzI1NiIsInR5...",
+  "token_type": "Bearer",
+  "expires_in": 3600
+}
 ```
 
 ---
 
-## Endpoints
+## Interactions
 
-### Customer Service Agent
+### Create Interaction
+Starts a new customer interaction session.
 
-#### `POST /interactions`
-Submit a new customer interaction to the agent.
+```
+POST /interactions
+```
 
-**Request Body:**
+**Request Body**:
 ```json
 {
-  "customer_id": "string",
-  "channel": "chat | email | voice",
-  "message": "string",
-  "context": {
-    "account_tier": "string",
-    "previous_interactions": 3
+  "user_id": "usr_123",
+  "channel": "web_chat",
+  "message": "I need help with my recent order",
+  "metadata": {
+    "account_tier": "premium",
+    "locale": "en-US"
   }
 }
 ```
 
-**Response:**
+**Response**:
 ```json
 {
-  "interaction_id": "int_abc123",
-  "agent_response": "string",
-  "autonomy_level": 2,
-  "sentiment_score": 0.72,
-  "escalated_to_human": false,
-  "donation_triggered": true,
-  "donation_amount": 0.10
+  "interaction_id": "int_abc456",
+  "session_id": "sess_xyz789",
+  "intent": {
+    "label": "order_inquiry",
+    "confidence": 0.91,
+    "entities": {
+      "topic": "recent_order"
+    }
+  },
+  "sentiment": {
+    "label": "neutral",
+    "score": 0.55,
+    "arousal": "low"
+  },
+  "response": {
+    "text": "I'd be happy to help with your order. Could you share your order number?",
+    "tone": "helpful"
+  },
+  "escalation_flag": false
+}
+```
+
+### Continue Interaction
+Sends a follow-up message in an existing session.
+
+```
+POST /interactions/{interaction_id}/messages
+```
+
+**Path Parameters**:
+- `interaction_id` (string, required): The ID of the active interaction
+
+**Request Body**:
+```json
+{
+  "message": "My order number is 8675309 and it hasn't arrived",
+  "turn": 2
+}
+```
+
+**Response**: Same schema as `POST /interactions` with updated `intent`, `sentiment`, and `response`.
+
+---
+
+## Escalations
+
+### Trigger Escalation
+Manually escalates an interaction to a human agent.
+
+```
+POST /escalations
+```
+
+**Request Body**:
+```json
+{
+  "interaction_id": "int_abc456",
+  "reason": "user_request",
+  "priority": "high",
+  "notes": "User requesting refund, account is premium tier"
+}
+```
+
+**Response**:
+```json
+{
+  "escalation_id": "esc_8f3a2b",
+  "status": "queued",
+  "estimated_wait_seconds": 45,
+  "agent_specialty": "billing",
+  "handoff_message": "Connecting you with a billing specialist now..."
+}
+```
+
+### Get Escalation Status
+```
+GET /escalations/{escalation_id}
+```
+
+**Response**:
+```json
+{
+  "escalation_id": "esc_8f3a2b",
+  "status": "active",
+  "agent_id": "agent_007",
+  "assigned_at": "2024-01-15T14:32:00Z",
+  "resolution": null
 }
 ```
 
 ---
 
-#### `GET /interactions/{interaction_id}`
-Retrieve details of a specific interaction.
+## Philanthropy
 
-**Parameters:**
-- `interaction_id` (path): Unique interaction identifier.
+### Get Campaign Recommendations
+Returns campaigns matched to a user's profile and expressed interests.
 
-**Response:**
-```json
-{
-  "interaction_id": "int_abc123",
-  "status": "resolved",
-  "resolution_quality_score": 0.87,
-  "timestamp": "2025-01-15T14:23:00Z",
-  "agent_id": "cs_agent_v2",
-  "human_reviewed": false
-}
+```
+GET /philanthropy/recommendations
 ```
 
----
+**Query Parameters**:
+- `user_id` (string, required)
+- `limit` (integer, optional, default: 5)
+- `cause_filter` (string, optional): e.g., `education`, `environment`, `health`
 
-### Philanthropic Engine
-
-#### `GET /philanthropy/impact`
-Retrieve aggregated impact metrics.
-
-**Query Parameters:**
-- `period` (optional): `monthly | quarterly | annual` (default: `monthly`)
-- `org_id` (optional): Filter by organization.
-
-**Response:**
+**Response**:
 ```json
 {
-  "period": "monthly",
-  "total_interactions": 45230,
-  "donations_triggered": 38920,
-  "total_amount_usd": 3892.00,
-  "causes": [
-    { "name": "Global Health", "amount": 1634.64, "percentage": 42 },
-    { "name": "Climate", "amount": 1167.60, "percentage": 30 },
-    { "name": "Education", "amount": 700.56, "percentage": 18 },
-    { "name": "Poverty Relief", "amount": 389.20, "percentage": 10 }
+  "user_id": "usr_123",
+  "recommendations": [
+    {
+      "campaign_id": "camp_env_01",
+      "title": "Ocean Plastic Cleanup Initiative",
+      "cause": "environment",
+      "match_score": 0.94,
+      "suggested_amount": 50,
+      "giving_url": "https://donate.guide-platform.io/camp_env_01"
+    }
   ]
 }
 ```
 
----
+### Record Donation Intent
+```
+POST /philanthropy/donations/intent
+```
 
-#### `GET /philanthropy/transactions`
-List individual donation transactions.
-
-**Query Parameters:**
-- `page` (optional): Page number (default: 1)
-- `limit` (optional): Results per page (default: 50, max: 200)
-- `org_id` (optional): Filter by organization.
-
----
-
-### Bias Audit
-
-#### `GET /audit/reports`
-Retrieve bias audit reports.
-
-**Query Parameters:**
-- `period`: `weekly | monthly`
-
-**Response:**
+**Request Body**:
 ```json
 {
-  "report_id": "audit_2025_01",
-  "period": "2025-01",
-  "flagged_interactions": 23,
-  "bias_categories": {
-    "demographic_disparity": 12,
-    "language_pattern": 8,
-    "routing_inequity": 3
-  },
-  "overall_pass": true
+  "user_id": "usr_123",
+  "campaign_id": "camp_env_01",
+  "amount": 50,
+  "currency": "USD",
+  "motivation_signal": "committed"
 }
 ```
 
 ---
 
-## Rate Limits
+## Sessions
 
-| Plan | Requests/min | Requests/day |
-|---|---|---|
-| Starter | 60 | 10,000 |
-| Professional | 300 | 100,000 |
-| Enterprise | Unlimited | Unlimited |
+### Get Session History
+```
+GET /sessions/{session_id}
+```
+
+**Response**:
+```json
+{
+  "session_id": "sess_xyz789",
+  "user_id": "usr_123",
+  "started_at": "2024-01-15T14:00:00Z",
+  "turns": 4,
+  "final_sentiment": "satisfied",
+  "resolution_status": "resolved",
+  "escalated": false,
+  "transcript_url": "https://storage.guide-platform.io/transcripts/sess_xyz789"
+}
+```
 
 ---
 
 ## Error Codes
 
 | Code | Meaning |
-|---|---|
-| `400` | Bad Request – Invalid payload |
-| `401` | Unauthorized – Invalid or missing token |
-| `403` | Forbidden – Insufficient permissions |
-| `404` | Not Found – Resource does not exist |
-| `429` | Too Many Requests – Rate limit exceeded |
-| `500` | Internal Server Error – Contact support |
+|------|---------|
+| 400 | Bad Request — Invalid parameters |
+| 401 | Unauthorized — Invalid or expired token |
+| 403 | Forbidden — Insufficient permissions |
+| 404 | Not Found — Resource does not exist |
+| 422 | Unprocessable Entity — Validation error |
+| 429 | Too Many Requests — Rate limit exceeded |
+| 500 | Internal Server Error |
 
 ---
 
-## SDKs & Client Libraries
+## Rate Limits
 
-- **Python:** `pip install guide-platform-sdk`
-- **JavaScript/TypeScript:** `npm install @guide-platform/sdk`
-- **Go:** `go get github.com/AGI-Corporation/guide-platform-go`
+| Tier | Requests/minute | Concurrent sessions |
+|------|----------------|---------------------|
+| Standard | 60 | 10 |
+| Premium | 300 | 50 |
+| Enterprise | Unlimited | Unlimited |
 
-Full SDK documentation available at [docs.guide-platform.ai](https://docs.guide-platform.ai).
+---
+
+## Webhooks
+
+Register a webhook to receive real-time events:
+
+```
+POST /webhooks
+```
+
+**Supported events**:
+- `interaction.created`
+- `escalation.triggered`
+- `escalation.resolved`
+- `donation.completed`
+- `session.ended`
+
+---
+
+## Related Pages
+- [Technical-Architecture](Technical-Architecture) — System design and service overview
+- [Intent-Detection](Intent-Detection) — Intent classification details
+- [Understanding-Sentiment](Understanding-Sentiment) — Sentiment scoring fields
+- [Escalation-Protocols](Escalation-Protocols) — Escalation trigger logic
+- [Philanthropy-Engine](Philanthropy-Engine) — Campaign matching system
